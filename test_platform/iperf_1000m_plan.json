@@ -26,7 +26,7 @@
         "port": "5201",
         "duration": "10",
         "rate": "400M",
-        "directions": "up",
+        "directions": "up,down",
         "min_mbps": "380",
         "max_loss_pct": "0.5",
         "max_jitter_ms": "2.0",

@@ -17,8 +17,10 @@ iperf3 带宽测试（TCP / UDP 两个测试项） - 测试平台插件 + 独立
 本机实测结论(2026-12-02, 对向 192.168.13.169):
   - TCP 上/下行均达线速 ~935-955 Mbps，稳定可靠 → 带宽判定以 TCP 为准；
   - UDP 上行 400M 0% 丢包，但 -b 800M 时 cygwin 发送端只能发 ~505 Mbps(上限)；
-  - UDP 下行(-R)本机 cygwin 接收路径丢包 ~40-50%(与速率无关，链路无辜，
-    TCP 下行 954M 佐证) → 下行 UDP 质量检测默认不做，需在 Linux 端发起复核。
+  - UDP 下行(-R)原来默认 socket 接收缓冲只有 64KB，单流会突发丢包
+    0.2~2.6%(与速率无关，TCP 下行 954M 佐证链路无辜)。实测 -w 4M 把缓冲
+    提到 4MB 后单流丢包降到 0.01~0.02%；-P 8 + 每流 -b 50M(总量 400M)
+    也能降到 0.1~0.3%。故 UDP 默认带 -w 4M，避免接收端配置不足误判链路。
 说明: cygwin 版在 Win10 会打印 "Ignoring nonsense TCP MSS" 告警，无害；
       本脚本用 -J --logfile 把 JSON 结果与控制台告警分离，不受影响。
       iperf3 服务端一次只服务一个客户端，队列中的带宽测试项请勿并发。
@@ -26,6 +28,7 @@ iperf3 带宽测试（TCP / UDP 两个测试项） - 测试平台插件 + 独立
 单独运行:
     python iperf3_bw_test.py --server 192.168.13.169 --tcp
     python iperf3_bw_test.py --server 192.168.13.169 --udp --rate 800M
+    python iperf3_bw_test.py --server 192.168.13.169 --udp --directions up,down
     python iperf3_bw_test.py --server 192.168.13.169 --tcp --checks up_single --duration 3
 """
 
@@ -67,6 +70,7 @@ UDP_RATE = "400M"            # UDP 默认打流速率(上行实测 0% 丢包；c
 UDP_MIN_MBPS = 380           # UDP 吞吐下限
 UDP_MAX_LOSS_PCT = 0.5       # UDP 丢包率上限(%)
 UDP_MAX_JITTER_MS = 2.0      # UDP 抖动上限(ms)
+UDP_SOCK_BUF = "4M"          # UDP -w 接收缓冲，默认 4M(0=系统默认约 64KB，不推荐)
 
 # 原始 iperf JSON 证据落盘目录(平台 output/ 下，git 忽略)
 _OUTPUT_DIR = (os.path.join(_PLATFORM, "output", "iperf3")
@@ -297,11 +301,11 @@ class IperfUdpBwCase(TestCase):
     id = "iperf3_udp_bw"
     name = "iperf3 UDP 带宽/丢包/抖动测试"
     category = "网络带宽"
-    description = ("iperf3 UDP 打流(默认上行 400M，实测 0% 丢包质量判定)，"
-                   "按方向逐向测试，判定: 吞吐≥min_mbps、丢包率≤max_loss_pct、"
-                   "抖动≤max_jitter_ms。注意: 本机 cygwin 客户端 UDP 下行接收"
-                   "丢包 ~40-50%(客户端固有，非链路问题)，故默认只测 up；"
-                   "满载探测实例放宽阈值只记录。百兆场景复用本项改 rate/min_mbps 即可")
+    description = ("iperf3 UDP 打流(默认上行 400M)，按方向逐向测试，判定: "
+                   "吞吐≥min_mbps、丢包率≤max_loss_pct、抖动≤max_jitter_ms。"
+                   "默认带 -w 4M 放大 socket 接收缓冲，避免本机 64KB 默认缓冲"
+                   "在突发时丢包导致误判链路；设 sock_buf=0 可恢复系统默认。"
+                   "百兆场景复用本项改 rate/min_mbps 即可")
     params = [
         ParamDef("server", "服务器 IP", DEFAULT_SERVER, "str",
                  "服务端需已运行 iperf3 -s"),
@@ -311,8 +315,10 @@ class IperfUdpBwCase(TestCase):
         ParamDef("rate", "打流速率", UDP_RATE, "str",
                  "如 800M / 1000M / 500M；满载探测用 1000M 并放宽阈值"),
         ParamDef("directions", "方向(逗号分隔)", "up", "str",
-                 "up=本机→服务器, down=服务器→本机。down 在本机 cygwin 客户端"
-                 "丢包 40-50%(客户端固有)，需 Linux 端发起复核"),
+                 "up=本机→服务器, down=服务器→本机(-R)。可写 up,down 同时测两向"),
+        ParamDef("sock_buf", "socket 缓冲(-w)", UDP_SOCK_BUF, "str",
+                 "默认 4M；0=使用系统默认(约 64KB，突发丢包，不推荐)。"
+                 "实测 4M 可把单流下行丢包从 0.2~2.6% 压到 0.01~0.02%"),
         ParamDef("min_mbps", "吞吐下限(Mbps)", str(UDP_MIN_MBPS), "float",
                  "设 0 表示不判定吞吐"),
         ParamDef("max_loss_pct", "丢包率上限(%)", str(UDP_MAX_LOSS_PCT), "float",
@@ -333,12 +339,14 @@ class IperfUdpBwCase(TestCase):
         max_loss = self.p_float("max_loss_pct", UDP_MAX_LOSS_PCT)
         max_jitter = self.p_float("max_jitter_ms", UDP_MAX_JITTER_MS)
         pkt_len = self.p_int("packet_len", 0)
+        sock_buf = self.p_str("sock_buf").strip() or UDP_SOCK_BUF
 
         directions, err = _parse_list(self.p_str("directions"), ["up", "down"])
         if err:
             return TestResult(TestStatus.FAILED, f"参数错误: {err}")
         log(f"目标 {server}:{port}  UDP {rate}  方向: {directions}  "
-            f"时长 {duration}s  判定: ≥{min_mbps:.0f}Mbps / "
+            f"时长 {duration}s  缓冲(-w): {sock_buf}(0=系统默认)  "
+            f"判定: ≥{min_mbps:.0f}Mbps / "
             f"丢包≤{max_loss}% / 抖动≤{max_jitter}ms")
 
         results = []   # [(direction, pass, detail)]
@@ -349,6 +357,8 @@ class IperfUdpBwCase(TestCase):
             label = "本机→服务器" if d == "up" else "服务器→本机(-R)"
             log(f"----- {label} -----")
             args = ["-u", "-b", rate, "-t", str(duration)]
+            if sock_buf and sock_buf != "0":
+                args += ["-w", sock_buf]
             if pkt_len > 0:
                 args += ["-l", str(pkt_len)]
             if d == "down":
@@ -433,6 +443,8 @@ def main() -> None:
                                             "down_parallel",
                         help="TCP 子项(逗号分隔，bidir 需服务端支持)")
     parser.add_argument("--directions", default="up", help="UDP 方向(逗号分隔, 默认 up)")
+    parser.add_argument("--sock-buf", default=UDP_SOCK_BUF,
+                        help=f"UDP socket 缓冲(-w，默认 {UDP_SOCK_BUF}；0=系统默认)")
     parser.add_argument("--duration", type=int, default=DEFAULT_DURATION,
                         help=f"每子项/方向时长秒数 (默认: {DEFAULT_DURATION})")
     parser.add_argument("--parallel", type=int, default=DEFAULT_PARALLEL,
@@ -451,7 +463,7 @@ def main() -> None:
         rc = _run_case("iperf3_udp_bw", {
             "server": args.server, "iperf_path": args.iperf,
             "duration": str(args.duration), "rate": args.rate,
-            "directions": args.directions})
+            "directions": args.directions, "sock_buf": args.sock_buf})
     sys.exit(rc)
 
 
