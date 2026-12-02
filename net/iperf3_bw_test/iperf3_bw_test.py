@@ -73,6 +73,10 @@ _OUTPUT_DIR = (os.path.join(_PLATFORM, "output", "iperf3")
                if os.path.isdir(_PLATFORM)
                else os.path.join(_HERE, "output"))
 
+# 平台用 pythonw.exe 启动(无控制台)：Windows 会为控制台子进程 iperf3.exe
+# 自动新建一个黑框；CREATE_NO_WINDOW 禁止弹窗，输出仍由 capture_output 捕获。
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # 非 Windows 上为 0
+
 # TCP 子项固定执行顺序
 _TCP_CHECK_ORDER = ["up_single", "down_single", "up_parallel",
                     "down_parallel", "bidir"]
@@ -100,7 +104,8 @@ def run_iperf(iperf_path: str, server: str, port: int, extra_args: List[str],
     log("    cmd: " + " ".join(argv))
     try:
         proc = subprocess.run(argv, capture_output=True, text=True,
-                              errors="replace", timeout=duration + 60)
+                              errors="replace", timeout=duration + 60,
+                              creationflags=_NO_WINDOW)
     except subprocess.TimeoutExpired:
         return None, f"iperf3 超时(>{duration + 60}s)被强制结束"
     if proc.returncode != 0 and not os.path.isfile(logfile):

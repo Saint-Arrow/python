@@ -23,7 +23,7 @@ test_platform/
 ├── ui/
 │   └── main_window.py   # PySide6 主窗口
 ├── platform.json        # 外部"脚本即插件"登记（老脚本原地重构、不搬家）
-├── logs/                # 运行日志（git 忽略）
+├── logs/                # 持久化日志（勾选右上角开关后才有，git 忽略）
 ├── output/              # 采集产物，如截图（git 忽略）
 └── reports/             # 测试报告 report_*.json（git 忽略）
 ```
@@ -63,7 +63,7 @@ test_platform/
 | 失败策略 | 默认**失败后中止**整队；可切换为"失败后继续" |
 | 可中断 | 长等待走 `sleep_interruptible`，点停止数秒内退出 |
 | 方案 | 队列+参数+轮数保存为 JSON，下次一键复现 |
-| 报告 | 每次运行产出 `reports/report_*.json`；日志落盘 `logs/` |
+| 报告 | 每次运行产出 `reports/report_*.json`；日志默认只在界面显示，勾选右上角"持久化日志"后才落盘 `logs/` |
 
 ## 组合示例
 

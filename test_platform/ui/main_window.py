@@ -3,12 +3,12 @@
 
 布局：
 +--------------------------------------------------------------+
-| 运行 | 停止 | 循环轮数 | 失败策略 | 保存方案 | 加载方案        |
+| 运行 | 停止 | 循环轮数 | 失败策略 | 保存方案 | 加载方案 | 持久化日志 |
 +--------------------+-----------------------------------------+
 | 可用测试项(勾选)    | 测试队列(拖拽排序) [上移/下移/移除]       |
 |                    | 选中项参数表单                           |
 +--------------------+-----------------------------------------+
-| 实时日志                                                     |
+| 实时日志（右上角：清空显示）                                  |
 +--------------------------------------------------------------+
 """
 
@@ -25,7 +25,7 @@ from typing import List, Optional
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
     QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QPlainTextEdit, QPushButton, QSplitter, QSpinBox, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget,
@@ -82,14 +82,13 @@ class MainWindow(QMainWindow):
         self.queue_items: list[QueueItem] = []
         self._uid_of: dict[int, QueueItem] = {}   # uid -> QueueItem（含运行时状态）
         self.runner: QueueRunner | None = None
+        self._log_file = None  # 持久化日志文件：默认不落盘，勾选开关后才创建
         self.bridge = RunnerBridge()
         self.bridge.log_sig.connect(self._append_log)
         self.bridge.status_sig.connect(self._on_item_status)
         self.bridge.done_sig.connect(self._on_all_done)
 
         self._build_ui()
-        self._log_file = self._open_log_file()
-        self._append_log(f"日志文件: {os.path.abspath(self._log_file.name)}")
         self._append_log(f"已加载 {len(self.cases)} 个测试项: "
                          + ", ".join(sorted(self.cases)))
 
@@ -129,6 +128,11 @@ class MainWindow(QMainWindow):
         btn_load.clicked.connect(self._load_plan)
         bar.addWidget(btn_save)
         bar.addWidget(btn_load)
+        self.chk_persist_log = QCheckBox("持久化日志")
+        self.chk_persist_log.setToolTip(
+            "勾选后才把下方日志写入 logs/ 目录；默认只在界面显示")
+        self.chk_persist_log.toggled.connect(self._toggle_persist_log)
+        bar.addWidget(self.chk_persist_log)
         root.addLayout(bar)
 
         # ---- 中部：左可用项 / 右队列+参数 ----
@@ -170,6 +174,15 @@ class MainWindow(QMainWindow):
         split.addWidget(gb_right)
         split.setSizes([330, 640])
         root.addWidget(split, 3)
+
+        log_head = QHBoxLayout()
+        log_head.addWidget(QLabel("实时日志"))
+        log_head.addStretch(1)
+        btn_clear_log = QPushButton("清空显示")
+        btn_clear_log.setToolTip("只清空下方显示内容，不影响日志文件")
+        btn_clear_log.clicked.connect(self._clear_log_display)
+        log_head.addWidget(btn_clear_log)
+        root.addLayout(log_head)
 
         self.txt_log = QPlainTextEdit()
         self.txt_log.setReadOnly(True)
@@ -391,22 +404,59 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------- 日志/方案
     def _open_log_file(self):
-        """在平台根目录 logs/ 下创建 log_<启动时间>.log；失败则降级为丢弃模式。"""
+        """在平台根目录 logs/ 下新建 log_<启动时间>.log；失败返回 None。"""
         try:
             log_dir = os.path.join(_ROOT, "logs")
             os.makedirs(log_dir, exist_ok=True)
             path = os.path.join(log_dir, f"log_{datetime.now():%Y%m%d_%H%M%S}.log")
             return open(path, "a", encoding="utf-8")
-        except OSError:
-            return open(os.devnull, "w", encoding="utf-8")
+        except OSError as e:
+            self._append_log(f"持久化日志开启失败: {e}")
+            return None
+
+    def _toggle_persist_log(self, checked: bool) -> None:
+        """右上角开关：勾选后才写文件，取消则关闭当前文件（不影响界面日志）。"""
+        if checked:
+            f = self._open_log_file()
+            if f is None:
+                self.chk_persist_log.blockSignals(True)
+                self.chk_persist_log.setChecked(False)
+                self.chk_persist_log.blockSignals(False)
+                return
+            self._log_file = f
+            self._append_log(f"持久化日志已开启: {os.path.abspath(f.name)}")
+        else:
+            f = self._log_file
+            if f is not None:
+                self._append_log("持久化日志已关闭")  # 此时仍指向 f，收尾记录也落盘
+            self._log_file = None
+            if f is not None:
+                try:
+                    f.close()
+                except OSError:
+                    pass
+
+    def _clear_log_display(self) -> None:
+        """只清空下方日志显示，不影响已写入的日志文件。"""
+        self.txt_log.clear()
 
     def _append_log(self, line: str) -> None:
         self.txt_log.appendPlainText(line)
+        if self._log_file is None:
+            return
         try:
             self._log_file.write(line + "\n")
             self._log_file.flush()
-        except OSError:
-            pass
+        except OSError as e:
+            f, self._log_file = self._log_file, None
+            self._append_log(f"日志文件写入失败，已停止持久化: {e}")
+            try:
+                f.close()
+            except OSError:
+                pass
+            self.chk_persist_log.blockSignals(True)
+            self.chk_persist_log.setChecked(False)
+            self.chk_persist_log.blockSignals(False)
 
     def _save_plan(self) -> None:
         if not self.queue_items:
@@ -460,10 +510,11 @@ class MainWindow(QMainWindow):
         if self.runner and self.runner.is_alive():
             self.runner.request_stop()
             self.runner.join(timeout=3)
-        try:
-            self._log_file.close()
-        except OSError:
-            pass
+        if self._log_file is not None:
+            try:
+                self._log_file.close()
+            except OSError:
+                pass
         super().closeEvent(event)
 
 
