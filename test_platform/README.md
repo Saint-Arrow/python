@@ -40,6 +40,8 @@ test_platform/
 | VLC 拉流采集(JPG+PCM) | `vlc_capture` | `net/python_vlc_test/vlc_capture_test.py` | 一次拉取指定摄像机 RTSP 流：视频截图存 JPG + 音频录制存裸 PCM(s16le)，校验文件合法性后判定；产出 `{vlc_jpg_path}` `{vlc_pcm_path}` |
 | PTP Domain 查询 | `ptp_domain_query` | `net/ptp_domain_test/ptp_domain_test.py` | CGI 发送 `GET DOMAIN_NBR` 解析当前 PTP domain；产出 `{ptp_domain}` |
 | PTP Domain 设置+回读 | `ptp_domain_set_get` | `net/ptp_domain_test/ptp_domain_test.py` | 对每个 domain 值执行 `SET DOMAIN NBR` → `SET EFFECTUATE`(重启 ptp4l) → 等待15s → `GET DOMAIN_NBR` 回读校验；支持逗号分隔多值(如 `0,64,127`)、`{random_value}` 随机烤机 |
+| iperf3 TCP 带宽测试 | `iperf3_tcp_bw` | `net/iperf3_bw_test/iperf3_bw_test.py` | 对 iperf3 服务端做 TCP 带宽测试(默认千兆判定线)。子项可勾选: 单流上/下行、并行上/下行、双向 `--bidir`，各子项独立判 Mbps 阈值；百兆场景复用本项改阈值即可（1000M 方案见 `iperf_1000m_plan.json`） |
+| iperf3 UDP 带宽/丢包/抖动 | `iperf3_udp_bw` | `net/iperf3_bw_test/iperf3_bw_test.py` | 对 iperf3 服务端 UDP 打流(默认上行 400M，实测 0% 丢包)判定吞吐/丢包率/抖动。注意: 本机 cygwin 客户端 UDP 下行接收丢包 ~40-50%(客户端固有，非链路问题)，下行质量需 Linux 端发起复核；cygwin UDP 发送上限 ~505M。**同一测试项可多次入队**做不同速率探测 |
 | 延时等待 | `delay` | `tests/delay_test.py` | 在序列中插入可中断等待；**可多次加入队列**（如重启后等 60s 再检测、检测完再等 300s），各实例参数独立；秒数支持 `{random_value}` 等占位符做随机间隔 |
 
 待接入的老脚本（原地重构后登记进 `platform.json` 即可）：

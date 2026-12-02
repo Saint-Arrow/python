@@ -1,0 +1,37 @@
+{
+  "loops": 1,
+  "fail_policy": "abort",
+  "items": [
+    {
+      "case_id": "iperf3_tcp_bw",
+      "name": "iperf3 TCP 带宽测试(100M)",
+      "params": {
+        "server": "192.168.13.169",
+        "iperf_path": "F:\\WORK\\VHD_CWJ_File\\tool\\iperf3.7_64\\iperf3.exe",
+        "port": "5201",
+        "duration": "10",
+        "parallel": "8",
+        "checks": "up_single,down_single,up_parallel,down_parallel",
+        "min_single": "85",
+        "min_parallel": "93",
+        "min_bidir_each": "40"
+      }
+    },
+    {
+      "case_id": "iperf3_udp_bw",
+      "name": "iperf3 UDP 质量检测(上行95M)",
+      "params": {
+        "server": "192.168.13.169",
+        "iperf_path": "F:\\WORK\\VHD_CWJ_File\\tool\\iperf3.7_64\\iperf3.exe",
+        "port": "5201",
+        "duration": "10",
+        "rate": "95M",
+        "directions": "up",
+        "min_mbps": "90",
+        "max_loss_pct": "0.5",
+        "max_jitter_ms": "2.0",
+        "packet_len": "0"
+      }
+    }
+  ]
+}
