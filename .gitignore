@@ -29,3 +29,6 @@ net/nmos_demo/diags/
 # 抓包文件（调试产物，非源码）
 *.pcap
 *.pcapng
+
+#私有文件
+company_conf
