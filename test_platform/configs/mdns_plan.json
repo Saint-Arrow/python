@@ -1,0 +1,18 @@
+{
+  "loops": 1,
+  "fail_policy": "continue",
+  "items": [
+    {
+      "case_id": "mdns_discovery",
+      "name": "mDNS 发现/解析",
+      "params": {
+        "mode": "both",
+        "hostname": "myhost.local",
+        "resolve_timeout": "5",
+        "service": "_http._tcp.local.",
+        "duration": "10",
+        "iface": ""
+      }
+    }
+  ]
+}

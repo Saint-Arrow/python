@@ -7,6 +7,8 @@
     "../base/random_gen/random_gen.py",
     "../net/python_vlc_test/vlc_capture_test.py",
     "../net/ptp_domain_test/ptp_domain_test.py",
-    "../net/iperf3_bw_test/iperf3_bw_test.py"
+    "../net/iperf3_bw_test/iperf3_bw_test.py",
+    "../net/ssh_cmd/ssh_cmd.py",
+    "../net/udp_send_cmd.py"
   ]
 }

@@ -1,0 +1,30 @@
+{
+  "loops": 10,
+  "fail_policy": "abort",
+  "items": [
+    {
+      "case_id": "st2110_sync_check",
+      "name": "ST2110 同步状态检测",
+      "params": {
+        "ip": "192.168.17.239",
+        "streams": "20,30,40",
+        "url_path": ":8081/cgi-bin/smpte2059?action=GET%20ST2110_ENC_STREAM_SYNC%20<stream_id>",
+        "expected": "RGET ST2110_ENC_STREAM_SYNC <stream_id> 1",
+        "timeout": "10",
+        "retries": "1",
+        "retry_wait": "5"
+      }
+    },
+    {
+      "case_id": "cgi_reboot",
+      "name": "CGI 接口重启",
+      "params": {
+        "ip": "192.168.17.239",
+        "url_path": ":8080/api/upgrade/reboot",
+        "timeout": "10",
+        "reboot_wait": "70",
+        "rounds": "1"
+      }
+    }
+  ]
+}
